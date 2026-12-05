@@ -30,6 +30,19 @@ breadcrumb breadcrumb (
         }
     )
 
+    entry create-edit-wishlist-item (
+        name: Create / Edit Wishlist Item
+        pageNumber: 12
+        execution {
+            sequence: 10
+        }
+        link {
+            target: {
+                page: 12
+            }
+        }
+    )
+
     entry donor-link-dashboard (
         name: Donor Link Dashboard
         pageNumber: 3

@@ -1,10 +1,9 @@
 page 12 (
-    name: Add / Edit Wishlist Item
+    name: Create / Edit Wishlist Item
     alias: ADD-EDIT-WISHLIST-ITEM
-    title: Add / Edit Wishlist Item
+    title: Create / Edit Wishlist Item
     appearance {
-        pageMode: modalDialog
-        dialogTemplate: @/modal-dialog
+        pageTemplate: @/standard
         templateOptions: #DEFAULT#
     }
     navigation {
@@ -14,12 +13,36 @@ page 12 (
         authentication: public
     }
 
+    region breadcrumb (
+        name: Breadcrumb
+        title: Breadcrumb
+        type: breadcrumb
+        source {
+            breadcrumb: @breadcrumb
+        }
+        layout {
+            sequence: 20
+            slot: breadcrumbBar
+        }
+        appearance {
+            template: @/title-bar
+            templateOptions: [
+                #DEFAULT#
+                t-BreadcrumbRegion--useBreadcrumbTitle
+            ]
+        }
+        componentAppearance {
+            breadcrumbTemplate: @/breadcrumb
+            templateOptions: #DEFAULT#
+        }
+    )
+
     region buttons (
         name: Buttons
         type: staticContent
         layout {
             sequence: 20
-            slot: dialogFooter
+            slot: REGION_POSITION_03
         }
         appearance {
             template: @/buttons-container
@@ -32,11 +55,29 @@ page 12 (
         type: staticContent
         layout {
             sequence: 10
-            slot: contentBody
+            slot: body
         }
         appearance {
             template: @/blank-with-attributes
             templateOptions: #DEFAULT#
+        }
+    )
+
+    region search-catalog (
+        name: Search Catalog
+        title: Search Catalog
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: dialogsDrawersAndPopups
+        }
+        appearance {
+            template: @/inline-drawer
+            templateOptions: [
+                #DEFAULT#
+                js-dialog-class-t-Drawer--pullOutEnd
+                js-dialog-class-t-Drawer--md
+            ]
         }
     )
 
@@ -46,6 +87,10 @@ page 12 (
             sequence: 20
             region: @form
             slot: regionBody
+        }
+        default {
+            type: static
+            staticValue: 41
         }
     )
 
@@ -62,6 +107,7 @@ page 12 (
         type: selectList
         label {
             label: Priority Level
+            alignment: left
         }
         lov {
             type: sqlQuery
@@ -79,6 +125,7 @@ page 12 (
             sequence: 60
             region: @form
             slot: regionBody
+            alignment: left
         }
         appearance {
             template: @/optional-above
@@ -90,6 +137,7 @@ page 12 (
         type: fileUpload
         label {
             label: Product Image File
+            alignment: left
         }
         display {
             displayAs: blockDropzone
@@ -104,6 +152,7 @@ page 12 (
             sequence: 80
             region: @form
             slot: regionBody
+            alignment: left
         }
         appearance {
             template: @/optional-above
@@ -115,11 +164,13 @@ page 12 (
         type: textField
         label {
             label: Or Product Image URL (External Link)
+            alignment: left
         }
         layout {
             sequence: 90
             region: @form
             slot: regionBody
+            alignment: left
         }
         appearance {
             template: @/optional-above
@@ -134,11 +185,13 @@ page 12 (
         type: textField
         label {
             label: Product / Item Title
+            alignment: left
         }
         layout {
             sequence: 30
             region: @form
             slot: regionBody
+            alignment: left
         }
         appearance {
             template: @/required-above
@@ -155,11 +208,13 @@ page 12 (
         type: numberField
         label {
             label: Estimated Unit Price ($)
+            alignment: left
         }
         layout {
             sequence: 50
             region: @form
             slot: regionBody
+            alignment: left
         }
         appearance {
             template: @/required-above
@@ -175,11 +230,13 @@ page 12 (
         type: numberField
         label {
             label: Target Quantity Needed
+            alignment: left
         }
         layout {
             sequence: 40
             region: @form
             slot: regionBody
+            alignment: left
         }
         appearance {
             template: @/required-above
@@ -195,6 +252,7 @@ page 12 (
         type: textarea
         label {
             label: Why We Need This / Impact Explanation
+            alignment: left
         }
         settings {
             autoHeight: true
@@ -203,6 +261,7 @@ page 12 (
             sequence: 70
             region: @form
             slot: regionBody
+            alignment: left
         }
         appearance {
             template: @/optional-above
@@ -243,6 +302,28 @@ page 12 (
             buttonTemplate: @/text
             hot: true
             templateOptions: #DEFAULT#
+        }
+    )
+
+    button search-catalog (
+        buttonName: SEARCH_CATALOG
+        label: Search Catalog
+        layout {
+            sequence: 10
+            region: @breadcrumb
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: FA-SEARCH
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
         }
     )
 
