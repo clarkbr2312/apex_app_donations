@@ -77,6 +77,8 @@ page 12 (
                 #DEFAULT#
                 js-dialog-class-t-Drawer--pullOutEnd
                 js-dialog-class-t-Drawer--md
+                margin-left-md
+                margin-right-md
             ]
         }
     )
@@ -204,6 +206,37 @@ page 12 (
         }
     )
 
+    pageItem P12_SEARCH (
+        type: textField
+        label {
+            alignment: left
+        }
+        layout {
+            sequence: 120
+            region: @search-catalog
+            slot: regionBody
+            alignment: left
+            column: 2
+            labelColumnSpan: 0
+        }
+        appearance {
+            template: @/hidden
+            templateOptions: [
+                #DEFAULT#
+                t-Form-fieldContainer--stretchInputs
+            ]
+            icon: fa-search
+            width: 200
+            valuePlaceholder: Search items by name or keyword...
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
     pageItem P12_SEARCH_CATEGORY (
         type: popupLov
         label {
@@ -229,12 +262,19 @@ page 12 (
             region: @search-catalog
             slot: regionBody
             alignment: left
-            columnSpan: 12
+            column: 2
         }
         appearance {
             template: @/optional-above
-            templateOptions: #DEFAULT#
+            templateOptions: [
+                #DEFAULT#
+                t-Form-fieldContainer--stretchInputs
+                t-Form-fieldContainer--large
+            ]
             valuePlaceholder: Select one or more categories to filter results...
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
         help {
             helpText: Choose one or more categories to filter catalog results.
@@ -264,7 +304,7 @@ page 12 (
         }
         cascadingLov {
             parentItems: P12_SEARCH_CATEGORY
-            itemsToSubmit: " P12_SEARCH_CATEGORY 
+            itemsToSubmit: P12_SEARCH_CATEGORY
         }
         multipleValues {
             type: delimitedList
@@ -274,11 +314,15 @@ page 12 (
             region: @search-catalog
             slot: regionBody
             alignment: left
-            columnSpan: 12
+            column: 2
         }
         appearance {
             template: @/optional-above
-            templateOptions: #DEFAULT#
+            templateOptions: [
+                #DEFAULT#
+                t-Form-fieldContainer--stretchInputs
+                t-Form-fieldContainer--large
+            ]
             valuePlaceholder: Select one or more subcategories...
         }
         help {
@@ -566,3 +610,4 @@ page 12 (
     )
 
 )
+
