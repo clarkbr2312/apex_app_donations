@@ -10,7 +10,7 @@ page 12 (
         cursorFocus: firstItemOnPage
     }
     security {
-        authentication: public
+                authentication: public
     }
 
     region breadcrumb (
@@ -90,7 +90,7 @@ page 12 (
         }
         default {
             type: static
-            staticValue: 41
+            staticValue: 1
         }
     )
 
@@ -459,4 +459,3 @@ page 12 (
     )
 
 )
-
