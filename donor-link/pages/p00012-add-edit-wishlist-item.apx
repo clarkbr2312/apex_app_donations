@@ -204,6 +204,88 @@ page 12 (
         }
     )
 
+    pageItem P12_SEARCH_CATEGORY (
+        type: popupLov
+        label {
+            label: Search Category
+            alignment: left
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                SELECT DISTINCT main_category AS d,
+                                main_category AS r
+                  FROM dl_demo_products
+                 WHERE main_category IS NOT NULL
+                 ORDER BY main_category
+                ```
+        }
+        multipleValues {
+            type: delimitedList
+        }
+        layout {
+            sequence: 100
+            region: @search-catalog
+            slot: regionBody
+            alignment: left
+            columnSpan: 12
+        }
+        appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+            valuePlaceholder: Select one or more categories to filter results...
+        }
+        help {
+            helpText: Choose one or more categories to filter catalog results.
+        }
+    )
+
+    pageItem P12_SEARCH_SUBCATEGORY (
+        type: popupLov
+        label {
+            label: Search Subcategory
+            alignment: left
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                SELECT DISTINCT sub_category AS d,
+                                sub_category AS r
+                  FROM dl_demo_products
+                 WHERE sub_category IS NOT NULL
+                   AND main_category IN (
+                       SELECT TRIM(column_value)
+                         FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_CATEGORY, ':'))
+                   )
+                 ORDER BY sub_category
+                ```
+        }
+        cascadingLov {
+            parentItems: P12_SEARCH_CATEGORY
+            itemsToSubmit: " P12_SEARCH_CATEGORY 
+        }
+        multipleValues {
+            type: delimitedList
+        }
+        layout {
+            sequence: 110
+            region: @search-catalog
+            slot: regionBody
+            alignment: left
+            columnSpan: 12
+        }
+        appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+            valuePlaceholder: Select one or more subcategories...
+        }
+        help {
+            helpText: Choose one or more subcategories within the selected category.
+        }
+    )
+
     pageItem P12_TARGET_PRICE (
         type: numberField
         label {
@@ -272,90 +354,6 @@ page 12 (
             maxLength: 1000
         }
     )
-
-    pageItem P12_SEARCH_CATEGORY (
-    type: popupLov
-    label {
-        label: Search Category
-            }
-    layout {
-        sequence: 100
-        region: @search-catalog
-        slot: regionBody
-        alignment: left
-        columnSpan: 12
-    }
-    appearance {
-        template: @/optional-above
-        templateOptions: #DEFAULT#
-        valuePlaceholder: Select one or more categories to filter results...
-    }
-    lov {
-        type: sqlQuery
-        sqlQuery:
-            ```sql
-            SELECT category_name AS d,
-                   TO_CHAR(category_id) AS r
-              FROM apex_vc_collect
-             WHERE coll_text = 'SEARCH_CATEGORIES'
-             ORDER BY category_id
-            ```
-    }
-    multipleValues {
-    type: delimitedList
-    separator: :
-}
-    help {
-        helpText: Choose one or more categories to filter catalog results.
-    }
-)
-
-pageItem P12_SEARCH_SUBCATEGORY (
-    type: popupLov
-    label {
-        label: Search Subcategory
-    }
-    layout {
-        sequence: 110
-        region: @search-catalog
-        slot: regionBody
-        alignment: left
-        columnSpan: 12
-    }
-    appearance {
-        template: @/optional-above
-        templateOptions: #DEFAULT#
-        valuePlaceholder: Select one or more subcategories...
-    }
-    lov {
-        type: sqlQuery
-        sqlQuery:
-            ```sql
-            SELECT DISTINCT sub_category AS d,
-                            sub_category AS r
-              FROM dl_demo_products
-             WHERE sub_category IS NOT NULL
-               AND main_category IN (
-                   SELECT TRIM(column_value)
-                     FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_CATEGORY, ':'))
-               )
-             ORDER BY sub_category
-            ```
-    }
-    cascadingLov {
-        parentItems: [ P12_SEARCH_CATEGORY ]
-        itemsToSubmit: [ P12_SEARCH_CATEGORY ]
-        parentRequired: true
-    }
-    multipleValues {
-        type: delimitedList
-        separator: :
-    }
-    help {
-        helpText: Choose one or more subcategories within the selected category.
-    }
-)
-
 
     button cancel (
         buttonName: CANCEL
