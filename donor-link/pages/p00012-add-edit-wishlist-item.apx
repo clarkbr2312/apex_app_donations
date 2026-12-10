@@ -10,7 +10,7 @@ page 12 (
         cursorFocus: firstItemOnPage
     }
     security {
-                authentication: public
+        authentication: public
     }
 
     region breadcrumb (
@@ -90,7 +90,7 @@ page 12 (
         }
         default {
             type: static
-            staticValue: 1
+            staticValue: 41
         }
     )
 
@@ -323,7 +323,7 @@ page 12 (
             icon: FA-SEARCH
         }
         behavior {
-            warnOnUnsavedChanges: doNotCheck
+            action: definedByDynamicAction
         }
     )
 
@@ -340,6 +340,31 @@ page 12 (
 
         action native-dialog-cancel (
             action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction click-search-catalog (
+        name: Click Search Catalog
+        execution {
+            sequence: 20
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @search-catalog
+        }
+
+        action native-open-region (
+            action: openRegion
+            affectedElements {
+                selectionType: region
+                region: @search-catalog
+            }
             execution {
                 sequence: 10
                 fireOnInit: false
@@ -459,3 +484,4 @@ page 12 (
     )
 
 )
+
