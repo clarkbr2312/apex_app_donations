@@ -83,6 +83,22 @@ page 12 (
         }
     )
 
+    region search-criteria (
+        name: Search Criteria
+        title: Search Criteria
+        type: staticContent
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: [
+                #DEFAULT#
+                            ]
+        }
+    )
+
     pageItem P12_CHARITY_ID (
         type: hidden
         layout {
@@ -104,6 +120,66 @@ page 12 (
             slot: regionBody
         }
     )
+
+pageItem P12_MAX_PRICE (
+    type: numberField
+    label {
+        label: "Max Price"
+        alignment: left
+    }
+    layout {
+            sequence: 140
+            region: @search-criteria
+            slot: regionBody
+            alignment: left
+            column: 3
+            columnSpan: 1
+        }
+appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+        }
+        settings {
+minValue: 0
+numberAlignment: end
+        }
+        help {
+    helpText:Enter a maximum price to filter catalog results.
+} 
+)  
+
+pageItem P12_MIN_PRICE (
+    type: numberField
+    label {
+        label: "Min Price"
+        alignment: left
+    }
+    layout {
+            sequence: 130
+            region: @search-criteria
+            slot: regionBody
+            alignment: left
+            column: 2
+            columnSpan: 1
+        }
+appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+        }
+        settings {
+minValue: 0
+numberAlignment: end
+        }
+        default {
+            type: static
+            staticValue: 0
+        }
+help {
+    helpText:Enter a minimum price to filter catalog results.
+} 
+)  
+
+
 
     pageItem P12_PRIORITY_LEVEL (
         type: selectList
@@ -213,7 +289,7 @@ page 12 (
         }
         layout {
             sequence: 120
-            region: @search-catalog
+            region: @search-criteria
             slot: regionBody
             alignment: left
             column: 2
@@ -311,7 +387,7 @@ page 12 (
         }
         layout {
             sequence: 110
-            region: @search-catalog
+            region: @search-criteria
             slot: regionBody
             alignment: left
             column: 2
@@ -610,4 +686,3 @@ page 12 (
     )
 
 )
-
