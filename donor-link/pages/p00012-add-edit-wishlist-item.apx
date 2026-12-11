@@ -89,13 +89,27 @@ page 12 (
         type: staticContent
         layout {
             sequence: 30
-            slot: body
+            parentRegion: @search-catalog
+            slot: regionBody
         }
         appearance {
             template: @/blank-with-attributes
-            templateOptions: [
-                #DEFAULT#
-                            ]
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region search-results (
+        name: Search Results
+        title: Search Results
+        type: staticContent
+        layout {
+            sequence: 40
+            parentRegion: @search-catalog
+            slot: regionBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
         }
     )
 
@@ -121,13 +135,17 @@ page 12 (
         }
     )
 
-pageItem P12_MAX_PRICE (
-    type: numberField
-    label {
-        label: "Max Price"
-        alignment: left
-    }
-    layout {
+    pageItem P12_MAX_PRICE (
+        type: numberField
+        label {
+            label: Max Price
+            alignment: left
+        }
+        settings {
+            minValue: 0
+            numberAlignment: end
+        }
+        layout {
             sequence: 140
             region: @search-criteria
             slot: regionBody
@@ -135,26 +153,26 @@ pageItem P12_MAX_PRICE (
             column: 3
             columnSpan: 1
         }
-appearance {
+        appearance {
             template: @/optional-above
             templateOptions: #DEFAULT#
         }
-        settings {
-minValue: 0
-numberAlignment: end
-        }
         help {
-    helpText:Enter a maximum price to filter catalog results.
-} 
-)  
+            helpText: Enter a maximum price to filter catalog results.
+        }
+    )
 
-pageItem P12_MIN_PRICE (
-    type: numberField
-    label {
-        label: "Min Price"
-        alignment: left
-    }
-    layout {
+    pageItem P12_MIN_PRICE (
+        type: numberField
+        label {
+            label: Min Price
+            alignment: left
+        }
+        settings {
+            minValue: 0
+            numberAlignment: end
+        }
+        layout {
             sequence: 130
             region: @search-criteria
             slot: regionBody
@@ -162,24 +180,18 @@ pageItem P12_MIN_PRICE (
             column: 2
             columnSpan: 1
         }
-appearance {
+        appearance {
             template: @/optional-above
             templateOptions: #DEFAULT#
-        }
-        settings {
-minValue: 0
-numberAlignment: end
         }
         default {
             type: static
             staticValue: 0
         }
-help {
-    helpText:Enter a minimum price to filter catalog results.
-} 
-)  
-
-
+        help {
+            helpText: Enter a minimum price to filter catalog results.
+        }
+    )
 
     pageItem P12_PRIORITY_LEVEL (
         type: selectList
@@ -335,7 +347,7 @@ help {
         }
         layout {
             sequence: 100
-            region: @search-catalog
+            region: @search-criteria
             slot: regionBody
             alignment: left
             column: 2
@@ -504,6 +516,30 @@ help {
             buttonTemplate: @/text
             hot: true
             templateOptions: #DEFAULT#
+        }
+    )
+
+    button search (
+        buttonName: SEARCH
+        label: Search
+        layout {
+            sequence: 150
+            region: @search-criteria
+            slot: regionBody
+            column: 11
+            columnSpan: 1
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: FA-SEARCH
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
         }
     )
 
@@ -686,3 +722,4 @@ help {
     )
 
 )
+
