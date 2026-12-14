@@ -1,0 +1,1001 @@
+Great—now we have the exact Page 12 layout (`ADD-EDIT-WISHLIST-ITEM`). You already have:
+
+* Drawer region `Search Catalog` (`inline-drawer`, `t-Drawer--pullOutEnd`, `t-Drawer--md`)
+
+
+* `Search Criteria` region inside `Search Catalog` with `P12_SEARCH`, `P12_SEARCH_CATEGORY` (colon-delimited multi-value Popup LOV), `P12_SEARCH_SUBCATEGORY` (colon-delimited multi-value cascading Popup LOV), `P12_MIN_PRICE`, `P12_MAX_PRICE`, and the `SEARCH` button
+
+
+* `Search Results` region (currently `staticContent`) inside `Search Catalog`
+
+
+* Target form items on Page 12: `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, `P12_PRODUCT_IMAGE_URL`
+
+
+
+Because multi-select Popup LOVs in APEX store colon-separated values (`A:B:C`) and `DL_DEMO_PRODUCTS` has string price columns (`DISCOUNT_PRICE`, `ACTUAL_PRICE`) alongside `DISCOUNT_PRICE_USD` and `ACTUAL_PRICE_USD`, the SQL query should handle colon-delimited lists cleanly and avoid `ORA-01722` when filtering by price.
+
+---
+
+### 1. SQL Query for `Search Results` (Page 12)
+
+This query filters by `P12_SEARCH`, colon-delimited `P12_SEARCH_CATEGORY` and `P12_SEARCH_SUBCATEGORY`, and `P12_MIN_PRICE` / `P12_MAX_PRICE` using `COALESCE(p.discount_price_usd, p.actual_price_usd)` (with a safe numeric fallback from `DISCOUNT_PRICE` / `ACTUAL_PRICE` if USD columns are null).
+
+```sql
+WITH filtered_products AS (
+    SELECT
+        p.product_id,
+        p.name,
+        p.main_category,
+        p.sub_category,
+        p.image,
+        p.link,
+        p.ratings,
+        p.no_of_ratings,
+        p.search_keywords,
+        COALESCE(
+            p.discount_price_usd,
+            p.actual_price_usd,
+            TO_NUMBER(REGEXP_SUBSTR(REGEXP_REPLACE(COALESCE(p.discount_price, p.actual_price), '[^0-9.,]', ''), '[0-9]+(\.[0-9]+)?'))
+        ) AS effective_price,
+        p.discount_price_usd,
+        p.actual_price_usd
+    FROM dl_demo_products p
+    WHERE (
+            :P12_SEARCH IS NULL
+            OR INSTR(LOWER(p.name), LOWER(:P12_SEARCH)) > 0
+            OR INSTR(LOWER(p.search_keywords), LOWER(:P12_SEARCH)) > 0
+            OR INSTR(LOWER(p.sub_category), LOWER(:P12_SEARCH)) > 0
+          )
+      AND (
+            :P12_SEARCH_CATEGORY IS NULL
+            OR p.main_category IN (
+                SELECT TRIM(column_value)
+                  FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_CATEGORY, ':'))
+            )
+          )
+      AND (
+            :P12_SEARCH_SUBCATEGORY IS NULL
+            OR p.sub_category IN (
+                SELECT TRIM(column_value)
+                  FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_SUBCATEGORY, ':'))
+            )
+          )
+)
+SELECT
+    product_id,
+    name AS card_title,
+    main_category,
+    sub_category,
+    image AS card_media_url,
+    link AS product_url,
+    ratings,
+    no_of_ratings,
+    effective_price,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+         AND actual_price_usd IS NOT NULL
+         AND actual_price_usd > discount_price_usd
+        THEN ROUND(((actual_price_usd - discount_price_usd) / NULLIF(actual_price_usd, 0)) * 100)
+        ELSE 0
+    END AS pct_off,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+        THEN TO_CHAR(discount_price_usd, 'FM999G999G990D00')
+        WHEN effective_price IS NOT NULL
+        THEN TO_CHAR(effective_price, 'FM999G999G990D00')
+        ELSE NULL
+    END AS formatted_price,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+         AND actual_price_usd IS NOT NULL
+         AND actual_price_usd > discount_price_usd
+        THEN TO_CHAR(actual_price_usd, 'FM999G999G990D00')
+        ELSE NULL
+    END AS formatted_list_price
+FROM filtered_products
+WHERE (
+        :P12_MIN_PRICE IS NULL
+        OR (effective_price IS NOT NULL AND effective_price >= TO_NUMBER(:P12_MIN_PRICE))
+      )
+  AND (
+        :P12_MAX_PRICE IS NULL
+        OR (effective_price IS NOT NULL AND effective_price <= TO_NUMBER(:P12_MAX_PRICE))
+      )
+ORDER BY product_id DESC
+
+```
+
+---
+
+### 2. Step-by-Step Guide in Page Designer (Page 12)
+
+1. **:** Rendering tab - Search Catalog.
+Search Results" title="Convert Search Results Region to Cards">
+In the **Rendering** tree, select **Search Results** (nested under **Search Catalog**). In the **Property Editor**:
+
+* **Identification > Type**: Change from `Static Content` to `Cards`.
+
+
+* **Source > Type**: `SQL Query`.
+* **Source > SQL Query**: Paste the SQL query from Section 1.
+* **Source > Page Items to Submit**: `P12_SEARCH,P12_SEARCH_CATEGORY,P12_SEARCH_SUBCATEGORY,P12_MIN_PRICE,P12_MAX_PRICE`.
+
+
+* Verification: **Search Results** shows a **Cards** icon in the **Rendering** tree with **Columns** listed beneath it.
+
+
+2. **Configure Drawer Card Appearance and Pagination:** Search Results - Property Editor (Appearance & Pagination).
+Because **Search Catalog** is a medium pull-out drawer (`t-Drawer--md`), keep the layout compact:
+
+* **Appearance > Template**: `Cards`.
+* **Appearance > Template Options**: Choose **Style B** or **Style C**, set **Layout** to **Grid** (or **Float** if columns feel cramped inside the drawer), and keep spacing tight so cards fit comfortably in `t-Drawer--md`.
+
+
+* **Pagination > Type**: `Page` (or `Scroll`) and set **Cards Per Page** to `12` or `20` so drawer refreshes stay snappy.
+* Verification: Saving Page 12 reports no template option issues.
+
+
+3. **Map Title, Subtitle, Body, and Media:** Search Results - Attributes tab.
+Select **Search Results** and open the **Attributes** tab in the Property Editor:
+
+* **Title > Column**: `CARD_TITLE`.
+* **Subtitle > Advanced Formatting**: Toggle **On** and enter:
+`{if MAIN_CATEGORY/}&MAIN_CATEGORY.{if SUB_CATEGORY/} · &SUB_CATEGORY.{endif/}{endif/}`
+* **Body > Advanced Formatting**: Toggle **On** and enter:
+
+```html
+<div class="dl-card-meta">
+  {if FORMATTED_PRICE/}
+    <strong>$&FORMATTED_PRICE.</strong>
+  {else/}
+    <span class="u-mute-text">Price N/A</span>
+  {endif/}
+  {if PCT_OFF/}
+    <span class="u-success-text">&PCT_OFF.% off</span>
+  {endif/}
+  {if FORMATTED_LIST_PRICE/}
+    <span class="u-mute-text"><s>$&FORMATTED_LIST_PRICE.</s></span>
+  {endif/}
+</div>
+<div class="dl-card-rating">
+  {if RATINGS/}
+    <span>★ &RATINGS.</span>
+    {if NO_OF_RATINGS/}
+      <span>(&NO_OF_RATINGS.)</span>
+    {endif/}
+  {else/}
+    <span class="u-mute-text">Unrated</span>
+  {endif/}
+</div>
+
+```
+
+* **Media > Source**: `Image URL`.
+* **Media > URL Column**: `CARD_MEDIA_URL`.
+* **Media > Position**: `First`.
+* **Media > Appearance**: `Widescreen` or `Square`.
+* **Media > Sizing**: `Cover` (or `Fit` to avoid cropping product photos).
+* **Icon and Badge > Icon Source**: `None`.
+* Verification: All column placeholders (`&FORMATTED_PRICE.`, `&PCT_OFF.`, `&FORMATTED_LIST_PRICE.`, `&RATINGS.`, `&NO_OF_RATINGS.`, `&MAIN_CATEGORY.`, `&SUB_CATEGORY.`) match the exact column aliases returned by the SQL query.
+
+
+4. **:** Rendering tab - Search Results.
+Actions" title="Create a Card Action to Populate the Wishlist Form and Close the Drawer">
+To populate `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` and close the **Search Catalog** drawer when a user picks a product:
+
+1. In the **Rendering** tree, right-click **Actions** under **Search Results** and select **Create Action**.
+2. Set **Identification > Name** to `Select Product` and **Identification > Type** to `Full Card` (or `Card Action` if you want a dedicated "Select Item" button instead of clicking anywhere on the card).
+3. Set **Link > Type** to `Redirect to URL` (or use a Dynamic Action triggered by clicking the card/action—using a Dynamic Action avoids full-page submit/reset issues while keeping drawer state clean):
+* **Action-based approach (Dynamic Action on Custom Event / Click):** Assign a static class or custom attribute in your card/action markup (for example, `data-product-title="&CARD_TITLE." data-product-price="&EFFECTIVE_PRICE." data-product-image="&CARD_MEDIA_URL."`), then create a **Dynamic Action** on **Event** = `Click`, **Selection Type** = `jQuery Selector`, **jQuery Selector** = `.t-Card[data-product-title]`.
+* Add **True** actions in sequence:
+1. **Execute JavaScript Code**:
+
+
+
+
+
+```javascript
+const el = this.triggeringElement.closest('[data-product-title]') || this.triggeringElement;
+apex.item('P12_PRODUCT_TITLE').setValue(el.getAttribute('data-product-title') || '');
+apex.item('P12_TARGET_PRICE').setValue(el.getAttribute('data-product-price') || '');
+apex.item('P12_PRODUCT_IMAGE_URL').setValue(el.getAttribute('data-product-image') || '');
+
+```
+
+```
+ 2. **Close Region** (or **Execute JavaScript Code** `apex.theme.closeRegion('search-catalog');`—using the static ID of **Search Catalog**).
+
+```
+
+* Verification: Clicking a card or action fills `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` on **Wishlist Item Details** and closes the **Search Catalog** drawer.
+
+
+
+
+5. **Trigger Search Results Refresh on SEARCH Button (and Filters):** Dynamic Actions tab.
+Right now `SEARCH` is a button on **Search Criteria** without a Dynamic Action:
+
+1. In the **Dynamic Actions** tab, right-click **Events** and create a Dynamic Action named `Execute Catalog Search`.
+2. Set **When > Event** = `Click`, **Selection Type** = `Button`, **Button** = `SEARCH`.
+
+
+3. Add a **True** action with **Action** = `Refresh`, **Affected Elements > Selection Type** = `Region`, and **Region** = `Search Results`.
+
+
+4. *(Optional)* Create a second Dynamic Action on **Event** = `Change`, **Selection Type** = `Items`, **Items** = `P12_SEARCH_CATEGORY,P12_SEARCH_SUBCATEGORY` with a **True** action of **Refresh** on `Search Results` if you want category/subcategory picks to refresh immediately as well as when clicking `SEARCH`.
+
+
+
+* Verification: Opening **Search Catalog**, entering criteria, and clicking **Search** refreshes **Search Results** with matching products.
+
+
+
+
+---
+
+### 3. Two Small Things to Watch on Page 12
+
+* **`P12_SEARCH` session state:** In your Page 12 definition, `P12_SEARCH` has `sessionState { storage: request }`. When refreshing `Search Results` via AJAX, `Page Items to Submit` submits the current browser value in the request, which works for the AJAX call, but if anything reads `P12_SEARCH` in a separate PL/SQL call or on a later request without submitting it, changing `storage` to `perSession` is safer.
+
+
+* **Empty initial load:** Before the user clicks **Search**, `Search Results` will run the SQL query with `NULL` filters and return the newest 12–20 products. If you prefer the drawer to start empty until the user clicks **Search**, add a page item `P12_SEARCH_EXECUTED` (hidden, default `N`), set it to `Y` in a **Set Value** action right before **Refresh** on the `SEARCH` button click, and add `AND :P12_SEARCH_EXECUTED = 'Y'` to the `WHERE` clause.
+
+
+
+Would you like to wire up the card click selection using a native **Card Action** button or a full-card click, and do you want any extra fields (such as `P12_WHY_WE_NEED_THIS`) populated when a catalog item is chosen?
+
+That makes total sense—keeping everything inside a **Click** Dynamic Action on the **Search** button (`SEARCH`) avoids custom JS functions in the page header and string-escaping inside SQL.
+
+A quick note on how APEX Dynamic Actions work here: a single Dynamic Action on `SEARCH` click can run a sequence of actions (for example, refreshing **Search Results**, or if you also want to populate `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` and close the drawer on `SEARCH` click, it can set those items from the top/selected result or clear/reset them). Because a button click (`SEARCH`) fires once per click rather than per-card, if you want the user to *pick a specific card* from the refreshed results, APEX 26.1 also supports **Trigger Actions** directly on Cards actions (`Behavior > Trigger Action` with row context `$v('COLUMN_NAME')` / `&COLUMN_NAME.`), or a standard Card Action link if you only want a link.
+
+Below is the step-by-step setup in Page Designer for a **Click Dynamic Action on `SEARCH**` that runs a sequence of actions cleanly.
+
+---
+
+### 1. SQL Query for `Search Results` (Clean Columns, No JS String Building)
+
+Keep the SQL query focused strictly on data and formatting—no `APEX_ESCAPE.JS_LITERAL` or `javascript:` URLs:
+
+```sql
+WITH filtered_products AS (
+    SELECT
+        p.product_id,
+        p.name,
+        p.main_category,
+        p.sub_category,
+        p.image,
+        p.link,
+        p.ratings,
+        p.no_of_ratings,
+        p.search_keywords,
+        COALESCE(
+            p.discount_price_usd,
+            p.actual_price_usd,
+            TO_NUMBER(REGEXP_SUBSTR(REGEXP_REPLACE(COALESCE(p.discount_price, p.actual_price), '[^0-9.,]', ''), '[0-9]+(\.[0-9]+)?'))
+        ) AS effective_price,
+        p.discount_price_usd,
+        p.actual_price_usd
+    FROM dl_demo_products p
+    WHERE (
+            :P12_SEARCH IS NULL
+            OR INSTR(LOWER(p.name), LOWER(:P12_SEARCH)) > 0
+            OR INSTR(LOWER(p.search_keywords), LOWER(:P12_SEARCH)) > 0
+            OR INSTR(LOWER(p.sub_category), LOWER(:P12_SEARCH)) > 0
+          )
+      AND (
+            :P12_SEARCH_CATEGORY IS NULL
+            OR p.main_category IN (
+                SELECT TRIM(column_value)
+                  FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_CATEGORY, ':'))
+            )
+          )
+      AND (
+            :P12_SEARCH_SUBCATEGORY IS NULL
+            OR p.sub_category IN (
+                SELECT TRIM(column_value)
+                  FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_SUBCATEGORY, ':'))
+            )
+          )
+)
+SELECT
+    product_id,
+    name AS card_title,
+    main_category,
+    sub_category,
+    image AS card_media_url,
+    link AS product_url,
+    ratings,
+    no_of_ratings,
+    effective_price,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+         AND actual_price_usd IS NOT NULL
+         AND actual_price_usd > discount_price_usd
+        THEN ROUND(((actual_price_usd - discount_price_usd) / NULLIF(actual_price_usd, 0)) * 100)
+        ELSE 0
+    END AS pct_off,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+        THEN TO_CHAR(discount_price_usd, 'FM999G999G990D00')
+        WHEN effective_price IS NOT NULL
+        THEN TO_CHAR(effective_price, 'FM999G999G990D00')
+        ELSE NULL
+    END AS formatted_price,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+         AND actual_price_usd IS NOT NULL
+         AND actual_price_usd > discount_price_usd
+        THEN TO_CHAR(actual_price_usd, 'FM999G999G990D00')
+        ELSE NULL
+    END AS formatted_list_price
+FROM filtered_products
+WHERE (
+        :P12_MIN_PRICE IS NULL
+        OR (effective_price IS NOT NULL AND effective_price >= TO_NUMBER(:P12_MIN_PRICE))
+      )
+  AND (
+        :P12_MAX_PRICE IS NULL
+        OR (effective_price IS NOT NULL AND effective_price <= TO_NUMBER(:P12_MAX_PRICE))
+      )
+ORDER BY product_id DESC
+
+```
+
+---
+
+### 2. Configure the Cards Region on Page 12
+
+1. **:** Rendering tab - Search Catalog.
+Search Results" title="Set Region Type, Source, and Submitted Items">
+
+1. Select **Search Results** under **Search Catalog** in the **Rendering** tree.
+
+
+2. In the **Property Editor**, set **Identification > Type** to `Cards`.
+
+
+3. Under **Source**:
+* **Type**: `SQL Query`
+* **SQL Query**: Paste the query from Section 1.
+* **Page Items to Submit**: `P12_SEARCH,P12_SEARCH_CATEGORY,P12_SEARCH_SUBCATEGORY,P12_MIN_PRICE,P12_MAX_PRICE`
+
+
+
+
+4. Under **Appearance**:
+* **Template**: `Cards`
+* **Template Options**: Choose **Style B** or **Style C**, set **Layout** to **Grid** (or **Float**), and keep spacing compact for the `t-Drawer--md` drawer.
+
+
+
+
+5. Under **Pagination**:
+* **Type**: `Page` (or `Scroll`)
+* **Cards Per Page**: `12` or `20`
+
+
+
+* *Verification:* **Search Results** displays the **Cards** icon and a **Columns** child node in the **Rendering** tree.
+
+
+2. **Configure Card Slots and Media:** Search Results - Attributes tab.
+1. Select **Search Results** and open the **Attributes** tab.
+2. **Title > Column**: `CARD_TITLE`.
+3. **Subtitle > Advanced Formatting**: Toggle **On** and enter:
+`{if MAIN_CATEGORY/}&MAIN_CATEGORY.{if SUB_CATEGORY/} · &SUB_CATEGORY.{endif/}{endif/}`
+4. **Body > Advanced Formatting**: Toggle **On** and enter:
+
+```html
+<div class="dl-card-meta">
+  {if FORMATTED_PRICE/}
+    <strong>$&FORMATTED_PRICE.</strong>
+  {else/}
+    <span class="u-mute-text">Price N/A</span>
+  {endif/}
+  {if PCT_OFF/}
+    <span class="u-success-text">&PCT_OFF.% off</span>
+  {endif/}
+  {if FORMATTED_LIST_PRICE/}
+    <span class="u-mute-text"><s>$&FORMATTED_LIST_PRICE.</s></span>
+  {endif/}
+</div>
+<div class="dl-card-rating">
+  {if RATINGS/}
+    <span>★ &RATINGS.</span>
+    {if NO_OF_RATINGS/}
+      <span>(&NO_OF_RATINGS.)</span>
+    {endif/}
+  {else/}
+    <span class="u-mute-text">Unrated</span>
+  {endif/}
+</div>
+
+```
+
+5. Under **Media**:
+* **Source**: `Image URL`
+* **URL Column**: `CARD_MEDIA_URL`
+* **Position**: `First`
+* **Appearance**: `Widescreen` or `Square`
+* **Sizing**: `Cover` (or `Fit`)
+
+
+6. Under **Icon and Badge > Icon Source**: `None`.
+
+* *Verification:* All `&COLUMN_NAME.` substitutions match the exact aliases in the Section 1 SQL query.
+
+
+---
+
+### 3. Build the Sequential Dynamic Action on the `SEARCH` Button
+
+To keep everything driven by a sequence of actions on the **Search** button (`SEARCH`) click:
+
+1. **Create the On-Click Dynamic Action on SEARCH:** Dynamic Actions tab - Events.
+1. Switch to the **Dynamic Actions** tab in the left pane, right-click **Events**, and select **Create Dynamic Action**.
+2. Set **Identification > Name** to `Search Catalog Workflow`.
+3. Under **When**:
+* **Event**: `Click`
+* **Selection Type**: `Button`
+* **Button**: `SEARCH`
+
+
+
+
+
+* *Verification:* The `Search Catalog Workflow` event appears under **Events** with **True** and **False** action branches.
+
+
+2. **Action 1: Refresh Search Results:** True Actions - Sequence 10.
+1. Under **True**, create or select the first action (`Sequence: 10`).
+2. Set **Identification > Action** to `Refresh`.
+3. Under **Affected Elements**:
+* **Selection Type**: `Region`
+* **Region**: `Search Results`
+
+
+
+
+4. Set **Execution > Fire on Initialization** to `Off`.
+
+* *Verification:* Clicking **Search** submits the filter items and refreshes **Search Results** inside the drawer.
+
+
+
+
+3. **Actions 2–4: Populate Base Page Items and Close Drawer (If Needed):** True Actions - Sequence 20+.
+If you want the **Search** button click itself to also set `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` and close the drawer (for instance, from a server-side lookup or single-match/top-result selection), add subsequent **True** actions in sequence:
+
+1. **Sequence 20 — Execute Server-side Code** (optional, if deriving target item values on the server from the search/filter criteria):
+* Set **Items to Submit** to `P12_SEARCH,P12_SEARCH_CATEGORY,P12_SEARCH_SUBCATEGORY,P12_MIN_PRICE,P12_MAX_PRICE`.
+
+
+* Set **Items to Return** to `P12_PRODUCT_TITLE,P12_TARGET_PRICE,P12_PRODUCT_IMAGE_URL`.
+
+
+* Write a PL/SQL block that selects the matching product into `:P12_PRODUCT_TITLE`, `:P12_TARGET_PRICE`, and `:P12_PRODUCT_IMAGE_URL` (handling `NO_DATA_FOUND` safely).
+
+
+
+
+2. **Sequence 30 — Close Region** (if closing the drawer on that same click):
+* Set **Action** to `Close Region` (or `Execute JavaScript Code` with `apex.theme.closeRegion('search-catalog');` if your APEX theme requires a JS close call for the inline drawer).
+
+
+* Under **Affected Elements**, select **Region** = `Search Catalog`.
+
+
+
+
+
+* *Note on card-level vs. button-level clicks:* Because `SEARCH` is a single button click, it does not know which individual card in the grid the user clicked unless your PL/SQL/query picks a specific row. If you later want clicking an *individual card* to trigger a series of actions using that card's row columns, check **Actions** under **Search Results** in APEX 26.1+ (`Behavior > Trigger Action`), which lets you chain declarative actions with row column values (`&CARD_TITLE.`, `&EFFECTIVE_PRICE.`, `&CARD_MEDIA_URL.`) without writing a custom header function.
+
+
+For this `SEARCH` button click workflow, do you want clicking **Search** to simply refresh the cards so the user can browse, or should clicking **Search** also auto-fill `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` and close the drawer?
+
+[How to Trigger Dynamic Actions from Cards in Oracle APEX 26.1](https://www.youtube.com/watch?v=-aYudoKVD2U) shows how Oracle APEX 26.1 handles card-level actions with Dynamic Actions if you decide to attach actions directly to individual cards later.
+
+That makes total sense—keeping everything inside a **Click** Dynamic Action on the **Search** button (`SEARCH`) avoids custom JS functions in the page header and string-escaping inside SQL.
+
+A quick note on how APEX Dynamic Actions work here: a single Dynamic Action on `SEARCH` click can run a sequence of actions (for example, refreshing **Search Results**, or if you also want to populate `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` and close the drawer on `SEARCH` click, it can set those items from the top/selected result or clear/reset them). Because a button click (`SEARCH`) fires once per click rather than per-card, if you want the user to *pick a specific card* from the refreshed results, APEX 26.1 also supports **Trigger Actions** directly on Cards actions (`Behavior > Trigger Action` with row context `$v('COLUMN_NAME')` / `&COLUMN_NAME.`), or a standard Card Action link if you only want a link.
+
+Below is the step-by-step setup in Page Designer for a **Click Dynamic Action on `SEARCH**` that runs a sequence of actions cleanly.
+
+---
+
+### 1. SQL Query for `Search Results` (Clean Columns, No JS String Building)
+
+Keep the SQL query focused strictly on data and formatting—no `APEX_ESCAPE.JS_LITERAL` or `javascript:` URLs:
+
+```sql
+WITH filtered_products AS (
+    SELECT
+        p.product_id,
+        p.name,
+        p.main_category,
+        p.sub_category,
+        p.image,
+        p.link,
+        p.ratings,
+        p.no_of_ratings,
+        p.search_keywords,
+        COALESCE(
+            p.discount_price_usd,
+            p.actual_price_usd,
+            TO_NUMBER(REGEXP_SUBSTR(REGEXP_REPLACE(COALESCE(p.discount_price, p.actual_price), '[^0-9.,]', ''), '[0-9]+(\.[0-9]+)?'))
+        ) AS effective_price,
+        p.discount_price_usd,
+        p.actual_price_usd
+    FROM dl_demo_products p
+    WHERE (
+            :P12_SEARCH IS NULL
+            OR INSTR(LOWER(p.name), LOWER(:P12_SEARCH)) > 0
+            OR INSTR(LOWER(p.search_keywords), LOWER(:P12_SEARCH)) > 0
+            OR INSTR(LOWER(p.sub_category), LOWER(:P12_SEARCH)) > 0
+          )
+      AND (
+            :P12_SEARCH_CATEGORY IS NULL
+            OR p.main_category IN (
+                SELECT TRIM(column_value)
+                  FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_CATEGORY, ':'))
+            )
+          )
+      AND (
+            :P12_SEARCH_SUBCATEGORY IS NULL
+            OR p.sub_category IN (
+                SELECT TRIM(column_value)
+                  FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_SUBCATEGORY, ':'))
+            )
+          )
+)
+SELECT
+    product_id,
+    name AS card_title,
+    main_category,
+    sub_category,
+    image AS card_media_url,
+    link AS product_url,
+    ratings,
+    no_of_ratings,
+    effective_price,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+         AND actual_price_usd IS NOT NULL
+         AND actual_price_usd > discount_price_usd
+        THEN ROUND(((actual_price_usd - discount_price_usd) / NULLIF(actual_price_usd, 0)) * 100)
+        ELSE 0
+    END AS pct_off,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+        THEN TO_CHAR(discount_price_usd, 'FM999G999G990D00')
+        WHEN effective_price IS NOT NULL
+        THEN TO_CHAR(effective_price, 'FM999G999G990D00')
+        ELSE NULL
+    END AS formatted_price,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+         AND actual_price_usd IS NOT NULL
+         AND actual_price_usd > discount_price_usd
+        THEN TO_CHAR(actual_price_usd, 'FM999G999G990D00')
+        ELSE NULL
+    END AS formatted_list_price
+FROM filtered_products
+WHERE (
+        :P12_MIN_PRICE IS NULL
+        OR (effective_price IS NOT NULL AND effective_price >= TO_NUMBER(:P12_MIN_PRICE))
+      )
+  AND (
+        :P12_MAX_PRICE IS NULL
+        OR (effective_price IS NOT NULL AND effective_price <= TO_NUMBER(:P12_MAX_PRICE))
+      )
+ORDER BY product_id DESC
+
+```
+
+---
+
+### 2. Configure the Cards Region on Page 12
+
+1. **:** Rendering tab - Search Catalog.
+Search Results" title="Set Region Type, Source, and Submitted Items">
+
+1. Select **Search Results** under **Search Catalog** in the **Rendering** tree.
+
+
+2. In the **Property Editor**, set **Identification > Type** to `Cards`.
+
+
+3. Under **Source**:
+* **Type**: `SQL Query`
+* **SQL Query**: Paste the query from Section 1.
+* **Page Items to Submit**: `P12_SEARCH,P12_SEARCH_CATEGORY,P12_SEARCH_SUBCATEGORY,P12_MIN_PRICE,P12_MAX_PRICE`
+
+
+
+
+4. Under **Appearance**:
+* **Template**: `Cards`
+* **Template Options**: Choose **Style B** or **Style C**, set **Layout** to **Grid** (or **Float**), and keep spacing compact for the `t-Drawer--md` drawer.
+
+
+
+
+5. Under **Pagination**:
+* **Type**: `Page` (or `Scroll`)
+* **Cards Per Page**: `12` or `20`
+
+
+
+* *Verification:* **Search Results** displays the **Cards** icon and a **Columns** child node in the **Rendering** tree.
+
+
+2. **Configure Card Slots and Media:** Search Results - Attributes tab.
+1. Select **Search Results** and open the **Attributes** tab.
+2. **Title > Column**: `CARD_TITLE`.
+3. **Subtitle > Advanced Formatting**: Toggle **On** and enter:
+`{if MAIN_CATEGORY/}&MAIN_CATEGORY.{if SUB_CATEGORY/} · &SUB_CATEGORY.{endif/}{endif/}`
+4. **Body > Advanced Formatting**: Toggle **On** and enter:
+
+```html
+<div class="dl-card-meta">
+  {if FORMATTED_PRICE/}
+    <strong>$&FORMATTED_PRICE.</strong>
+  {else/}
+    <span class="u-mute-text">Price N/A</span>
+  {endif/}
+  {if PCT_OFF/}
+    <span class="u-success-text">&PCT_OFF.% off</span>
+  {endif/}
+  {if FORMATTED_LIST_PRICE/}
+    <span class="u-mute-text"><s>$&FORMATTED_LIST_PRICE.</s></span>
+  {endif/}
+</div>
+<div class="dl-card-rating">
+  {if RATINGS/}
+    <span>★ &RATINGS.</span>
+    {if NO_OF_RATINGS/}
+      <span>(&NO_OF_RATINGS.)</span>
+    {endif/}
+  {else/}
+    <span class="u-mute-text">Unrated</span>
+  {endif/}
+</div>
+
+```
+
+5. Under **Media**:
+* **Source**: `Image URL`
+* **URL Column**: `CARD_MEDIA_URL`
+* **Position**: `First`
+* **Appearance**: `Widescreen` or `Square`
+* **Sizing**: `Cover` (or `Fit`)
+
+
+6. Under **Icon and Badge > Icon Source**: `None`.
+
+* *Verification:* All `&COLUMN_NAME.` substitutions match the exact aliases in the Section 1 SQL query.
+
+
+---
+
+### 3. Build the Sequential Dynamic Action on the `SEARCH` Button
+
+To keep everything driven by a sequence of actions on the **Search** button (`SEARCH`) click:
+
+1. **Create the On-Click Dynamic Action on SEARCH:** Dynamic Actions tab - Events.
+1. Switch to the **Dynamic Actions** tab in the left pane, right-click **Events**, and select **Create Dynamic Action**.
+2. Set **Identification > Name** to `Search Catalog Workflow`.
+3. Under **When**:
+* **Event**: `Click`
+* **Selection Type**: `Button`
+* **Button**: `SEARCH`
+
+
+
+
+
+* *Verification:* The `Search Catalog Workflow` event appears under **Events** with **True** and **False** action branches.
+
+
+2. **Action 1: Refresh Search Results:** True Actions - Sequence 10.
+1. Under **True**, create or select the first action (`Sequence: 10`).
+2. Set **Identification > Action** to `Refresh`.
+3. Under **Affected Elements**:
+* **Selection Type**: `Region`
+* **Region**: `Search Results`
+
+
+
+
+4. Set **Execution > Fire on Initialization** to `Off`.
+
+* *Verification:* Clicking **Search** submits the filter items and refreshes **Search Results** inside the drawer.
+
+
+
+
+3. **Actions 2–4: Populate Base Page Items and Close Drawer (If Needed):** True Actions - Sequence 20+.
+If you want the **Search** button click itself to also set `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` and close the drawer (for instance, from a server-side lookup or single-match/top-result selection), add subsequent **True** actions in sequence:
+
+1. **Sequence 20 — Execute Server-side Code** (optional, if deriving target item values on the server from the search/filter criteria):
+* Set **Items to Submit** to `P12_SEARCH,P12_SEARCH_CATEGORY,P12_SEARCH_SUBCATEGORY,P12_MIN_PRICE,P12_MAX_PRICE`.
+
+
+* Set **Items to Return** to `P12_PRODUCT_TITLE,P12_TARGET_PRICE,P12_PRODUCT_IMAGE_URL`.
+
+
+* Write a PL/SQL block that selects the matching product into `:P12_PRODUCT_TITLE`, `:P12_TARGET_PRICE`, and `:P12_PRODUCT_IMAGE_URL` (handling `NO_DATA_FOUND` safely).
+
+
+
+
+2. **Sequence 30 — Close Region** (if closing the drawer on that same click):
+* Set **Action** to `Close Region` (or `Execute JavaScript Code` with `apex.theme.closeRegion('search-catalog');` if your APEX theme requires a JS close call for the inline drawer).
+
+
+* Under **Affected Elements**, select **Region** = `Search Catalog`.
+
+
+
+
+
+* *Note on card-level vs. button-level clicks:* Because `SEARCH` is a single button click, it does not know which individual card in the grid the user clicked unless your PL/SQL/query picks a specific row. If you later want clicking an *individual card* to trigger a series of actions using that card's row columns, check **Actions** under **Search Results** in APEX 26.1+ (`Behavior > Trigger Action`), which lets you chain declarative actions with row column values (`&CARD_TITLE.`, `&EFFECTIVE_PRICE.`, `&CARD_MEDIA_URL.`) without writing a custom header function.
+
+
+For this `SEARCH` button click workflow, do you want clicking **Search** to simply refresh the cards so the user can browse, or should clicking **Search** also auto-fill `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` and close the drawer?
+
+[How to Trigger Dynamic Actions from Cards in Oracle APEX 26.1](https://www.youtube.com/watch?v=-aYudoKVD2U) shows how Oracle APEX 26.1 handles card-level actions with Dynamic Actions if you decide to attach actions directly to individual cards later.
+
+To pass the **specific clicked card's** values into `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` and close the `Search Catalog` drawer through a declarative sequence of Dynamic Action steps (without writing a helper function in the page header or building `javascript:` URLs in SQL), attach the **Trigger Action** to the **Cards** region (`Search Results`) while keeping the **Search** button (`SEARCH`) click focused on refreshing the results.
+
+A button click on `SEARCH` only knows that the button was clicked—it does not know which product card in the grid the user chose. Putting a **Trigger Action** on the card action lets APEX pass that exact card's row values into a **Dynamic Action** whose **True** actions set each page item and close the drawer in order.
+
+---
+
+### 1. SQL Query for `Search Results`
+
+Use the clean query from the previous step so the card action can reference `CARD_TITLE`, `EFFECTIVE_PRICE`, and `CARD_MEDIA_URL` directly:
+
+```sql
+WITH filtered_products AS (
+    SELECT
+        p.product_id,
+        p.name,
+        p.main_category,
+        p.sub_category,
+        p.image,
+        p.link,
+        p.ratings,
+        p.no_of_ratings,
+        p.search_keywords,
+        COALESCE(
+            p.discount_price_usd,
+            p.actual_price_usd,
+            TO_NUMBER(REGEXP_SUBSTR(REGEXP_REPLACE(COALESCE(p.discount_price, p.actual_price), '[^0-9.,]', ''), '[0-9]+(\.[0-9]+)?'))
+        ) AS effective_price,
+        p.discount_price_usd,
+        p.actual_price_usd
+    FROM dl_demo_products p
+    WHERE (
+            :P12_SEARCH IS NULL
+            OR INSTR(LOWER(p.name), LOWER(:P12_SEARCH)) > 0
+            OR INSTR(LOWER(p.search_keywords), LOWER(:P12_SEARCH)) > 0
+            OR INSTR(LOWER(p.sub_category), LOWER(:P12_SEARCH)) > 0
+          )
+      AND (
+            :P12_SEARCH_CATEGORY IS NULL
+            OR p.main_category IN (
+                SELECT TRIM(column_value)
+                  FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_CATEGORY, ':'))
+            )
+          )
+      AND (
+            :P12_SEARCH_SUBCATEGORY IS NULL
+            OR p.sub_category IN (
+                SELECT TRIM(column_value)
+                  FROM TABLE(APEX_STRING.SPLIT(:P12_SEARCH_SUBCATEGORY, ':'))
+            )
+          )
+)
+SELECT
+    product_id,
+    name AS card_title,
+    main_category,
+    sub_category,
+    image AS card_media_url,
+    link AS product_url,
+    ratings,
+    no_of_ratings,
+    effective_price,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+         AND actual_price_usd IS NOT NULL
+         AND actual_price_usd > discount_price_usd
+        THEN ROUND(((actual_price_usd - discount_price_usd) / NULLIF(actual_price_usd, 0)) * 100)
+        ELSE 0
+    END AS pct_off,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+        THEN TO_CHAR(discount_price_usd, 'FM999G999G990D00')
+        WHEN effective_price IS NOT NULL
+        THEN TO_CHAR(effective_price, 'FM999G999G990D00')
+        ELSE NULL
+    END AS formatted_price,
+    CASE
+        WHEN discount_price_usd IS NOT NULL
+         AND actual_price_usd IS NOT NULL
+         AND actual_price_usd > discount_price_usd
+        THEN TO_CHAR(actual_price_usd, 'FM999G999G990D00')
+        ELSE NULL
+    END AS formatted_list_price
+FROM filtered_products
+WHERE (
+        :P12_MIN_PRICE IS NULL
+        OR (effective_price IS NOT NULL AND effective_price >= TO_NUMBER(:P12_MIN_PRICE))
+      )
+  AND (
+        :P12_MAX_PRICE IS NULL
+        OR (effective_price IS NOT NULL AND effective_price <= TO_NUMBER(:P12_MAX_PRICE))
+      )
+ORDER BY product_id DESC
+
+```
+
+---
+
+### 2. Step-by-Step Setup in Page Designer (Page 12)
+
+#### A. Configure the `Search Results` Cards Region and Slots
+
+1. In the **Rendering** tree, select **Search Results** under **Search Catalog**.
+
+
+2. Set **Identification > Type** to `Cards`.
+
+
+3. Under **Source**:
+* **Type**: `SQL Query`
+* **SQL Query**: Paste the query from Section 1.
+* **Page Items to Submit**: `P12_SEARCH,P12_SEARCH_CATEGORY,P12_SEARCH_SUBCATEGORY,P12_MIN_PRICE,P12_MAX_PRICE`
+
+
+
+
+4. Under **Appearance**:
+* **Template**: `Cards`
+* **Template Options**: Choose **Style B** or **Style C**, set **Layout** to **Grid** (or **Float**), and keep spacing compact for `t-Drawer--md`.
+
+
+
+
+5. Under **Pagination**:
+* **Type**: `Page` (or `Scroll`)
+* **Cards Per Page**: `12` or `20`
+
+
+6. Open the **Attributes** tab for **Search Results**:
+* **Title > Column**: `CARD_TITLE`
+* **Subtitle > Advanced Formatting**: Toggle **On** and set to `{if MAIN_CATEGORY/}&MAIN_CATEGORY.{if SUB_CATEGORY/} · &SUB_CATEGORY.{endif/}{endif/}`
+* **Body > Advanced Formatting**: Toggle **On** and set to:
+```html
+<div class="dl-card-meta">
+  {if FORMATTED_PRICE/}
+    <strong>$&FORMATTED_PRICE.</strong>
+  {else/}
+    <span class="u-mute-text">Price N/A</span>
+  {endif/}
+  {if PCT_OFF/}
+    <span class="u-success-text">&PCT_OFF.% off</span>
+  {endif/}
+  {if FORMATTED_LIST_PRICE/}
+    <span class="u-mute-text"><s>$&FORMATTED_LIST_PRICE.</s></span>
+  {endif/}
+</div>
+<div class="dl-card-rating">
+  {if RATINGS/}
+    <span>★ &RATINGS.</span>
+    {if NO_OF_RATINGS/}
+      <span>(&NO_OF_RATINGS.)</span>
+    {endif/}
+  {else/}
+    <span class="u-mute-text">Unrated</span>
+  {endif/}
+</div>
+
+```
+
+
+* **Media > Source**: `Image URL`
+* **Media > URL Column**: `CARD_MEDIA_URL`
+* **Media > Position**: `First`
+* **Media > Appearance**: `Widescreen` or `Square`
+* **Media > Sizing**: `Cover` (or `Fit`)
+* **Icon and Badge > Icon Source**: `None`
+
+
+
+#### B. Create the Full Card Action to Trigger a Dynamic Action
+
+1. In the **Rendering** tree, expand **Search Results**, right-click **Actions**, and click **Create Action**.
+2. Set **Identification > Name** to `Select Card Item`.
+3. Set **Identification > Type** to `Full Card`.
+4. Under **Behavior** (or **Link**):
+* Set **Action** / **Type** to `Trigger Action` (or `Event` / `Trigger Dynamic Action` depending on the exact label in your APEX 26 Property Editor).
+* Set **Event Name** (or custom event name) to `dl-card-selected` (and make sure row/column values are available in the event data or via the clicked card element, such as `&CARD_TITLE.`, `&EFFECTIVE_PRICE.`, and `&CARD_MEDIA_URL.`).
+
+
+
+#### C. Build the Sequence of Dynamic Actions When a Card Is Selected
+
+1. Switch to the **Dynamic Actions** tab, right-click **Events**, and select **Create Dynamic Action**.
+2. Set **Identification > Name** to `Apply Selected Catalog Item and Close Drawer`.
+3. Under **When**:
+* **Event**: `Custom`
+* **Custom Event**: `dl-card-selected`
+* **Selection Type**: `Region`
+* **Region**: `Search Results`
+
+
+
+
+4. Add **True** actions in sequence (each action is its own step so you can easily edit or replace any single step later):
+* **Action 1 (`Sequence: 10`) — Set Value (`P12_PRODUCT_TITLE`)**:
+* **Action**: `Set Value`
+* **Set Type**: `JavaScript Expression` (or `Static Assignment` / `SQL Statement` if using APEX event payload)
+* **JavaScript Expression**: `this.data && this.data.CARD_TITLE ? this.data.CARD_TITLE : ''`
+* **Affected Elements > Selection Type**: `Item(s)`
+* **Affected Elements > Item(s)**: `P12_PRODUCT_TITLE`
+
+
+
+
+* **Action 2 (`Sequence: 20`) — Set Value (`P12_TARGET_PRICE`)**:
+* **Action**: `Set Value`
+* **Set Type**: `JavaScript Expression`
+* **JavaScript Expression**: `this.data && this.data.EFFECTIVE_PRICE != null ? this.data.EFFECTIVE_PRICE : ''`
+* **Affected Elements > Selection Type**: `Item(s)`
+* **Affected Elements > Item(s)**: `P12_TARGET_PRICE`
+
+
+
+
+* **Action 3 (`Sequence: 30`) — Set Value (`P12_PRODUCT_IMAGE_URL`)**:
+* **Action**: `Set Value`
+* **Set Type**: `JavaScript Expression`
+* **JavaScript Expression**: `this.data && this.data.CARD_MEDIA_URL ? this.data.CARD_MEDIA_URL : ''`
+* **Affected Elements > Selection Type**: `Item(s)`
+* **Affected Elements > Item(s)**: `P12_PRODUCT_IMAGE_URL`
+
+
+
+
+* **Action 4 (`Sequence: 40`) — Close Region (`Search Catalog`)**:
+* **Action**: `Close Region`
+* **Affected Elements > Selection Type**: `Region`
+* **Affected Elements > Region**: `Search Catalog`
+
+
+
+
+* *(Note: If your APEX 26 build's Cards `Trigger Action` does not populate `this.data` with column keys automatically, set each `Set Value` action's **Set Type** to `SQL Statement` or `PL/SQL Expression` using the selected product ID, or use `Execute JavaScript Code` on each step reading the card's rendered value/attribute—keeping each step separate makes swapping out any step straightforward.)*
+
+
+
+#### D. Keep the `SEARCH` Button Click Dynamic Action Refreshing the Cards
+
+1. Under **Events** in the **Dynamic Actions** tab, create a Dynamic Action named `Refresh Search Results on Search Click`.
+2. Set **When > Event** = `Click`, **Selection Type** = `Button`, **Button** = `SEARCH`.
+
+
+3. Under **True**, add one action (`Sequence: 10`):
+* **Action**: `Refresh`
+* **Affected Elements > Selection Type**: `Region`
+* **Affected Elements > Region**: `Search Results`
+
+
+* **Execution > Fire on Initialization**: `Off`
+
+
+
+When you test this on Page 12, clicking **Search** refreshes **Search Results** with the matching products, and clicking any card runs the sequence of **True** actions to fill `P12_PRODUCT_TITLE`, `P12_TARGET_PRICE`, and `P12_PRODUCT_IMAGE_URL` and close the `Search Catalog` drawer. Once you run it, let me know if your APEX 26 Property Editor uses a slightly different property label for the card's `Trigger Action` event payload so we can fine-tune the exact expression.
