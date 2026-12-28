@@ -93,8 +93,12 @@ page 12 (
             slot: regionBody
         }
         appearance {
-            template: @/blank-with-attributes
-            templateOptions: #DEFAULT#
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
         }
     )
 
@@ -142,23 +146,26 @@ page 12 (
             alignment: left
         }
         settings {
-            minValue: 0
             numberAlignment: end
+            virtualKeyboard: numeric
         }
         layout {
             sequence: 140
             region: @search-criteria
             slot: regionBody
             alignment: left
-            column: 3
-            columnSpan: 1
+            startNewRow: false
+            column: 5
+            columnSpan: 2
         }
         appearance {
             template: @/optional-above
             templateOptions: #DEFAULT#
+            formatMask: 9999999
+            width: 30
         }
-        help {
-            helpText: Enter a maximum price to filter catalog results.
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
     )
 
@@ -171,6 +178,7 @@ page 12 (
         settings {
             minValue: 0
             numberAlignment: end
+            virtualKeyboard: numeric
         }
         layout {
             sequence: 130
@@ -178,18 +186,20 @@ page 12 (
             slot: regionBody
             alignment: left
             column: 2
-            columnSpan: 1
+            columnSpan: 2
         }
         appearance {
             template: @/optional-above
             templateOptions: #DEFAULT#
+            formatMask: 9999999
+            width: 30
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
         default {
             type: static
             staticValue: 0
-        }
-        help {
-            helpText: Enter a minimum price to filter catalog results.
         }
     )
 
@@ -413,6 +423,9 @@ page 12 (
             ]
             valuePlaceholder: Select one or more subcategories...
         }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
         help {
             helpText: Choose one or more subcategories within the selected category.
         }
@@ -504,6 +517,26 @@ page 12 (
         }
     )
 
+    button clear (
+        buttonName: CLEAR
+        label: Clear
+        layout {
+            sequence: 160
+            region: @search-criteria
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--link
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
     button save (
         buttonName: SAVE
         label: Save Wishlist Item
@@ -525,9 +558,7 @@ page 12 (
         layout {
             sequence: 150
             region: @search-criteria
-            slot: regionBody
-            column: 11
-            columnSpan: 1
+            slot: create
         }
         appearance {
             buttonTemplate: @/text-with-icon
